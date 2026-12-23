@@ -2,7 +2,8 @@
 Description=Touchpad Gesture Daemon
 Documentation=man:gesture-daemon(1)
 After=multi-user.target graphical-session.target
-Wants=multi-user.target
+After=dev-hid\x2dhonor\x2dtouchpad.device
+Wants=multi-user.target dev-hid\x2dhonor\x2dtouchpad.device
 
 [Service]
 Type=simple
@@ -30,13 +31,12 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 
 # Device access permissions
-DeviceAllow=/dev/hidraw1 r
+DeviceAllow=char-hidraw r
 DeviceAllow=/dev/uinput rw
 DevicePolicy=closed
 
 # File system access
 ReadWritePaths=/dev/uinput
-ReadOnlyPaths=/dev/hidraw1
 
 # Faster shutdown settings
 KillSignal=SIGTERM

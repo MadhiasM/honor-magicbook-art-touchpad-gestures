@@ -67,7 +67,10 @@ sudo dpkg -i dist/gesture-daemon_*.deb
 ```
 
 This installs both `gesture-daemon` and `touchpadctl`. The package
-post-install script enables and starts the gesture service.
+post-install script installs the udev rule, creates the touchpad symlink,
+and enables and starts the gesture service. The daemon prefers
+`/dev/hid-honor-touchpad` and falls back to scanning hidraw devices if the
+symlink is unavailable.
 
 ### Manually deploy service
 #### 1: Clone repo
@@ -98,6 +101,17 @@ sudo chmod +x /usr/local/bin/touchpadctl
 # Copy the service file from its repository location
 sudo cp build-deb/gesture-daemon/lib/systemd/system/gesture-daemon.service \
     /etc/systemd/system/
+
+# Install and activate the udev rule for the touchpad symlink
+sudo install -D -m 0644 \
+    build-deb/gesture-daemon/usr/lib/udev/rules.d/99-honor-touchpad.rules \
+    /etc/udev/rules.d/99-honor-touchpad.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=add --subsystem-match=hidraw
+sudo udevadm settle
+
+# Confirm the symlink resolves to the intended hidraw device
+readlink -f /dev/hid-honor-touchpad
 
 # Reload systemd to recognize new service
 sudo systemctl daemon-reload
