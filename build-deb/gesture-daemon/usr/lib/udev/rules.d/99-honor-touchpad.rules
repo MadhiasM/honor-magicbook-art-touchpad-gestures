@@ -1,0 +1,1 @@
+SUBSYSTEM=="hidraw", KERNELS=="0018:35CC:0104.*", SYMLINK+="hid-honor-touchpad", TAG+="systemd", ENV{SYSTEMD_ALIAS}="/dev/hid-honor-touchpad"

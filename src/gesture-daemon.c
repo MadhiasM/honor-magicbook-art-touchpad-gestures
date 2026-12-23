@@ -13,10 +13,12 @@
 #include <errno.h>
 #include <syslog.h>
 #include <sys/stat.h>
+#include <sys/ioctl.h>
 
 
 #define TARGET_VENDOR  0x35CC
 #define TARGET_PRODUCT 0x0104
+#define TOUCHPAD_DEVICE "/dev/hid-honor-touchpad"
 
 #define GESTURE_IDENTIFIER 0x0e
 #define SWIPE_VERTICAL_LEFT_EDGE 0x03
@@ -73,29 +75,47 @@ void send_key_combo(int ufd, int modifier, int key) {
 }
 
 
-// Auto-detection function
-char* find_touchpad_hidraw() {
+int is_target_touchpad(int fd) {
+    struct hidraw_devinfo info;
+
+    return ioctl(fd, HIDIOCGRAWINFO, &info) == 0 &&
+           info.vendor == TARGET_VENDOR &&
+           info.product == TARGET_PRODUCT;
+}
+
+int open_touchpad() {
     static char device_path[64];
+
+    int fd = open(TOUCHPAD_DEVICE, O_RDONLY);
+    if (fd >= 0) {
+        if (is_target_touchpad(fd)) {
+            syslog(LOG_INFO, "Opened touchpad via symlink: %s", TOUCHPAD_DEVICE);
+            return fd;
+        }
+
+        syslog(LOG_WARNING, "Symlink %s does not point to the target touchpad",
+               TOUCHPAD_DEVICE);
+        close(fd);
+    } else {
+        syslog(LOG_INFO, "Could not open %s: %s; scanning hidraw devices",
+               TOUCHPAD_DEVICE, strerror(errno));
+    }
 
     for (int i = 0; i < 64; i++) {
         snprintf(device_path, sizeof(device_path), "/dev/hidraw%d", i);
 
-        int fd = open(device_path, O_RDONLY | O_NONBLOCK);
+        fd = open(device_path, O_RDONLY);
         if (fd < 0) continue;
 
-        struct hidraw_devinfo info;
-        if (ioctl(fd, HIDIOCGRAWINFO, &info) == 0) {
-            if (info.vendor == TARGET_VENDOR && info.product == TARGET_PRODUCT) {
-                close(fd);
-                syslog(LOG_INFO, "Found touchpad: %s", device_path);
-                return device_path;
-            }
+        if (is_target_touchpad(fd)) {
+            syslog(LOG_INFO, "Found touchpad: %s", device_path);
+            return fd;
         }
         close(fd);
     }
 
     syslog(LOG_ERR, "Touchpad hidraw device not found");
-    return NULL;
+    return -1;
 }
 
 int setup_uinput_device() {
@@ -184,17 +204,9 @@ int main() {
     signal(SIGINT, handle_sigint);
     signal(SIGTERM, handle_sigint);
 
-    // Auto-detect touchpad
-    char *device_path = find_touchpad_hidraw();
-    if (!device_path) {
-        syslog(LOG_ERR, "Failed to find touchpad");
-        return 1;
-    }
-
-    // Open HID device
-    int hid = open(device_path, O_RDONLY);
+    int hid = open_touchpad();
     if (hid < 0) {
-        syslog(LOG_ERR, "Failed to open %s: %s", device_path, strerror(errno));
+        syslog(LOG_ERR, "Failed to find touchpad");
         return 1;
     }
 

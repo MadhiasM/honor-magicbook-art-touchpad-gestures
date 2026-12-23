@@ -1,4 +1,5 @@
-gesture-daemon
+/gesture-daemon
 build-deb/gesture-daemon/usr/local/bin/gesture-daemon
+build-deb/gesture-daemon/usr/local/bin/touchpadctl
 dist/
 *.deb
